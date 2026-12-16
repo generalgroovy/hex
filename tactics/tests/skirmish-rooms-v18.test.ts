@@ -11,6 +11,35 @@ const NOW=1800000000000;
 const characters=['oh_tipi','wa_bidi','treevor_mason'].map(canonicalBuild);
 function database(){const sql=new DatabaseSync(':memory:');for(const name of readdirSync(new URL('../drizzle/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())sql.exec(readFileSync(new URL(`../drizzle/${name}`,import.meta.url),'utf8'));const db={prepare(text:string){let values:(string|number|null)[]=[];const statement={bind(...args:(string|number|null)[]){values=args;return statement},async first<T>(){return (sql.prepare(text).get(...values)??null) as T|null},async run(){return sql.prepare(text).run(...values)}};return statement}} as unknown as RoomDatabase;return {db,sql};}
 const fault=(code:string)=>(e:unknown)=>e instanceof RoomError&&e.code===code;
+
+test('duel invite auto-starts, preserves a private seat, and keeps untimed orders sealed', async () => {
+ const {db,sql}=database();
+ try {
+  const pair=characters.slice(0,2);
+  const host=await createSkirmish(db,{name:'Host',characters:pair,playerCount:2,mode:'free-for-all',seed:'BROOK',preset:'duel'},NOW);
+  assert.equal(host.room.status,'waiting');
+  await assert.rejects(joinSkirmish(db,host.code,{name:'Wrong screen',characters},NOW+1),fault('WRONG_MODE'));
+  const guest=await joinSkirmish(db,host.code,{name:'Friend',characters:pair,preset:'duel'},NOW+2);
+  assert.equal(guest.room.preset,'duel');
+  assert.equal(guest.room.status,'active');
+  assert.equal(guest.room.roundDeadline,null);
+  assert.equal(guest.room.state?.units.length,4);
+  assert.deepEqual(guest.room.affinityTotals,[10,10]);
+  await assert.rejects(joinSkirmish(db,host.code,{name:'Third',characters:pair,preset:'duel'},NOW+3),fault('MATCH_STARTED'));
+  const request={action:'plan',matchId:guest.room.matchId,round:1,plan:{orders:[]}};
+  await actSkirmish(db,host.code,host.token,request,NOW+PLANNING_MS*2);
+  const rejoined=(await getSkirmish(db,host.code,guest.token,NOW+PLANNING_MS*2+1)).room;
+  assert.equal(rejoined.yourSeat,1);
+  assert.equal(rejoined.yourPlan,undefined);
+  assert.deepEqual(rejoined.locked,[true,false]);
+  const released=(await actSkirmish(db,host.code,guest.token,request,NOW+PLANNING_MS*2+2)).room;
+  assert.equal(released.state?.round,2);
+  assert.deepEqual(released.locked,[false,false]);
+  assert.deepEqual(validateStoredSkirmishState(released.state),released.state);
+  assert.equal((await actSkirmish(db,host.code,host.token,request,NOW+PLANNING_MS*2+3)).room.version,released.version);
+ } finally {sql.close()}
+});
+
 async function lobby(db:RoomDatabase,count=6,mode='free-for-all'){
  const host=await createSkirmish(db,{name:'Host',characters,playerCount:count,mode,seed:'SIX-RIVERS'},NOW);
  const guests=await Promise.all(Array.from({length:count-1},(_,i)=>joinSkirmish(db,host.code,{name:`Guest${i}`,characters,clientToken:(i+1).toString(16).repeat(64)},NOW+1)));

@@ -7,7 +7,7 @@ import {CURRENT_SPELL_MODEL,isFocusedSpellModel,forceOrigin,profileSpell,spellAt
 import { CHAMPIONS, getChampion } from './roster-v13.ts';
 import {validateCharacterBuild,canonicalBuild} from './character-creation-v17.ts';
 import type {AffinityAllocation} from './roster-v11.ts';
-import {arenaRadius,arenaSize,arenaStarts,arenaPlayerCount,validatePlayerCount,arenaHeightAt,arenaWellAt,arenaBiomeAt,baseTerrainAt,generateArena,normalizeArenaMapId,type PlayerCount} from './arena-v17.ts';
+import {arenaCompanySize,arenaRadius,arenaSize,arenaStarts,arenaPlayerCount,isDuelMap,validatePlayerCount,arenaHeightAt,arenaWellAt,arenaBiomeAt,baseTerrainAt,generateArena,normalizeArenaMapId,type PlayerCount} from './arena-v17.ts';
 import { ALL_SPELLS, availableSpellIds, getSignature, SPELLS, STATUS_DEFINITIONS, defaultLoadout, getSpell, spellCost, spellAccess, validateLoadout,validateLearnedSignatures,effectiveSpell,describeSpell,spellScalingSummary } from './spells-v16.ts';
 import type { Biome } from './arena-v17.ts';
 import type { Spell, Status, StatusApplication, StatusId } from './spells-v16.ts';
@@ -123,8 +123,9 @@ export type GameConfig={playerCount?:PlayerCount;mode?:MatchMode;seed?:string;ro
 export function createSimGame(config:GameConfig={}):SimState {
   object(config,['playerCount','mode','seed','rosters','loadouts','learnedSignatures','affinities','names'],'Match configuration');
   const playerCount=validatePlayerCount(config.playerCount??2),mode=config.mode??'free-for-all',teams=seatTeams(playerCount,mode),mapId=normalizeArenaMapId(config.seed??'WELLSPRING',playerCount);
-  const rosters=config.rosters??Array.from({length:playerCount},()=>[...DEFAULT]);
-  if(!Array.isArray(rosters)||rosters.length!==playerCount||rosters.some(roster=>!Array.isArray(roster)||roster.length!==3||new Set(roster).size!==3||roster.some(id=>!CHAMPIONS.some(champion=>champion.id===id))))throw new Error('Choose 3 different canonical characters for every player.');
+  const size=arenaCompanySize(mapId),rosters=config.rosters??Array.from({length:playerCount},()=>DEFAULT.slice(0,size));
+  if(isDuelMap(mapId)&&mode!=='free-for-all')throw new Error('A duel has two opposing sides.');
+  if(!Array.isArray(rosters)||rosters.length!==playerCount||rosters.some(roster=>!Array.isArray(roster)||roster.length!==size||new Set(roster).size!==size||roster.some(id=>!CHAMPIONS.some(champion=>champion.id===id))))throw new Error(`Choose ${size} different canonical characters for every player.`);
   for(const [label,entries] of Object.entries({loadouts:config.loadouts,affinities:config.affinities,names:config.names}))if(entries!==undefined&&(!Array.isArray(entries)||entries.length!==playerCount))throw new Error(`${label} must describe every player.`);
   if(config.learnedSignatures!==undefined&&(!Array.isArray(config.learnedSignatures)||config.learnedSignatures.length!==playerCount||config.learnedSignatures.some(library=>!Array.isArray(library)||library.length)))throw new Error('Arena characters use their own signature; story unlocks do not change the shared budget.');
   const starts=arenaStarts(mapId),learnedSignatures=Array.from({length:playerCount},()=>[] as string[]);
@@ -260,17 +261,29 @@ export function legalMoves(state: SimState, unitId: string): SimCell[] {
   const paths = movementPaths(state, unit);
   return state.cells.filter((cell) => paths.has(key(cell)));
 }
-function clearSight(state: SimState, from: SimCell, target: SimCell, cells?:ReadonlyMap<string,SimCell>): boolean {
+type SightBlocker={cell:SimCell;reason:'wall'|'height'};
+function clearSight(state: SimState, from: SimCell, target: SimCell, cells?:ReadonlyMap<string,SimCell>, blockers?:Map<string,SightBlocker>): boolean {
   const range = distance(from, target); if (range <= 1) return true;
   const queue = [from]; const seen = new Set([key(from)]);
   for (let i = 0; i < queue.length; i++) for (const direction of DIRS) {
     const current = queue[i]; const next = cells?cells.get(`${current.q+direction.q},${current.r+direction.r}`):getCell(state, current.q + direction.q, current.r + direction.r);
     if (!next || seen.has(key(next)) || distance(from, next) + distance(next, target) !== range || distance(from, next) <= distance(from, current)) continue;
     if (same(next, target)) return true;
-    if (isCellSolid(next) || next.height > Math.max(from.height, target.height)) continue;
+    const reason=isCellSolid(next)?'wall':next.height>Math.max(from.height,target.height)?'height':undefined;
+    if(reason){blockers?.set(key(next),{cell:next,reason});continue;}
     seen.add(key(next)); queue.push(next);
   }
   return false;
+}
+
+/** The aim inspector and legal-cast query use the exact same sight search. */
+export function castSight(state:SimState,from:Point,to:Point):{clear:boolean;blockers:SightBlocker[]}{
+  const cells=new Map(state.cells.map(cell=>[key(cell),cell]));
+  const start=cells.get(key(from)),target=cells.get(key(to));
+  if(!start||!target)return {clear:false,blockers:[]};
+  const blockers=new Map<string,SightBlocker>();
+  const clear=clearSight(state,start,target,cells,blockers);
+  return {clear,blockers:clear?[]:[...blockers.values()]};
 }
 export function castAvailability(state: SimState, unitId: string, spellId: string): { available: boolean; reason?: string; cost: number } {
   const unit = state.units.find((entry) => entry.id === unitId);
@@ -349,7 +362,8 @@ function readPoint(input: unknown): Point {
 function preparation(state:SimState,player:Player,input:unknown):{projected:SimState} {
   if(state.rulesVersion!==RULES_VERSION||state.winner!==null||(!Number.isInteger(player)||player<0||player>=state.playerCount))throw new Error('This tactics match is not active.');
   const value=object(input,['orders','training','loadouts'],'Plan');
-  if(!Array.isArray(value.orders)||value.orders.length>3)throw new Error('At most 3 champion orders are allowed.');
+  const limit=arenaCompanySize(state.mapId);
+  if(!Array.isArray(value.orders)||value.orders.length>limit)throw new Error(`At most ${limit} champion orders are allowed.`);
   if(value.training!==undefined&&(!Array.isArray(value.training)||value.training.length))throw new Error('Affinity is earned in Story and allocated before a match.');
   if(value.loadouts!==undefined&&(!Array.isArray(value.loadouts)||value.loadouts.length))throw new Error('Your four spells are fixed for this match. Change your kit in camp.');
   return {projected:structuredClone(state)};
@@ -923,6 +937,8 @@ export function restoreSimState(input: unknown): SimState {
   if(value.projectileModel!==undefined&&value.projectileModel!=='volume')throw new Error('Unknown projectile rules.');
   const playerCount=validatePlayerCount(value.playerCount),teams=seatTeams(playerCount,value.mode as MatchMode);
   if(JSON.stringify(value.teams)!==JSON.stringify(teams)||typeof value.mapId!=='string'||arenaPlayerCount(value.mapId)!==playerCount||value.boardRadius!==arenaRadius(value.mapId))throw new Error('Saved arena configuration changed.');
+  if(isDuelMap(value.mapId)&&value.mode!=='free-for-all')throw new Error('A duel has two opposing sides.');
+  const companySize=arenaCompanySize(value.mapId);
   if(!Array.isArray(value.learnedSignatures)||value.learnedSignatures.length!==playerCount||value.learnedSignatures.some(library=>!Array.isArray(library)||library.length))throw new Error('Arena libraries must be empty.');
   const learnedSignatures=Array.from({length:playerCount},()=>[] as string[]),boardSize=arenaSize(value.mapId),boardRadius=arenaRadius(value.mapId);
   if (value.rulesVersion !== RULES_VERSION || typeof value.mapId !== 'string' || value.mapId !== normalizeArenaMapId(value.mapId) || !Number.isSafeInteger(value.round) || (value.round as number) < 1 || (value.round as number) > MAX_ROUNDS || ![null,...teams,'draw'].includes(value.winner as never)) throw new Error('Unsupported tactics save.');
@@ -930,7 +946,7 @@ export function restoreSimState(input: unknown): SimState {
   if((value.round as number)>finalRound)throw new Error('Saved match exceeds its collapse schedule.');
   if (value.version !== (value.round as number) + Number(value.winner !== null)) throw new Error('Saved version and round disagree.');
   if (!Array.isArray(value.scores) || value.scores.length !== playerCount || value.scores.some(score=>score!==0)) throw new Error('Elimination battles do not have scores.');
-  if (!Array.isArray(value.cells) || value.cells.length !== boardSize || !Array.isArray(value.units) || value.units.length !== playerCount*3) throw new Error('Invalid battlefield size.');
+  if (!Array.isArray(value.cells) || value.cells.length !== boardSize || !Array.isArray(value.units) || value.units.length !== playerCount*companySize) throw new Error('Invalid battlefield size.');
   const cells = value.cells.map((raw): SimCell => {
     const cell = object(raw, ['q', 'r', 'well', 'terrain', 'biome', 'height', 'ttl', 'elements', 'reactions', 'barrier', 'ice'], 'Saved hex'); const at = readPoint({ q: cell.q, r: cell.r });
     if (distance(at, { q: 0, r: 0 }) > boardRadius || cell.biome !== arenaBiomeAt(at.q, at.r, value.mapId as string) || cell.height !== heightAt(at.q, at.r, value.mapId as string) || cell.well !== wellAt(at.q, at.r, value.mapId as string)) throw new Error('Saved geometry changed.');
@@ -970,7 +986,7 @@ export function restoreSimState(input: unknown): SimState {
   const expectedWinner=eliminationWinner(units,value.winner===null?(value.round as number)-1:value.round as number,teams);
   if(value.winner!==expectedWinner)throw new Error('Saved elimination victory is inconsistent.');
   const living = units.filter(isAlive);
-  if (new Set(units.map((unit) => unit.id)).size !== playerCount*3 || Array.from({length:playerCount},(_,seat)=>seat).some((owner) => units.filter((unit) => unit.owner === owner).length !== 3) || new Set(living.map(key)).size !== living.length || living.some((unit) => isCellSolid(cells.find((cell) => same(cell, unit))!))) throw new Error('Invalid squads or overlapping occupants.');
+  if (new Set(units.map((unit) => unit.id)).size !== playerCount*companySize || Array.from({length:playerCount},(_,seat)=>seat).some((owner) => units.filter((unit) => unit.owner === owner).length !== companySize) || new Set(living.map(key)).size !== living.length || living.some((unit) => isCellSolid(cells.find((cell) => same(cell, unit))!))) throw new Error('Invalid squads or overlapping occupants.');
   if (!Array.isArray(value.log) || value.log.length > 150 || value.log.some((line) => typeof line !== 'string' || line.length > 1000) || !Array.isArray(value.lastResolution) || value.lastResolution.length > 1800) throw new Error('Invalid event history.');
   for (const raw of value.lastResolution) {
     const entry = object(raw, ['kind', 'breakdown', 'critical', 'text', 'unitId', 'owner', 'from', 'to', 'q', 'r', 'amount', 'elements', 'terrain', 'spellId', 'status', 'speciesId', 'interrupted','participants','meeting','flightFraction','radius','cause'], 'Event');
@@ -1009,7 +1025,7 @@ export function restoreSimState(input: unknown): SimState {
     if(entry.kind==='clash'){
       const meeting=object(entry.meeting,['q','r'],'Clash meeting');
       if(!Number.isFinite(meeting.q)||!Number.isFinite(meeting.r)||typeof entry.flightFraction!=='number'||!Number.isFinite(entry.flightFraction)||entry.flightFraction<=0||entry.flightFraction>=1)throw new Error('Invalid in-flight meeting.');
-      if(!Array.isArray(entry.participants)||entry.participants.length<2||entry.participants.length>playerCount*3||new Set(entry.participants).size!==entry.participants.length||entry.participants.some(id=>typeof id!=='string'||!units.some(unit=>unit.id===id)))throw new Error('Invalid clash participants.');
+      if(!Array.isArray(entry.participants)||entry.participants.length<2||entry.participants.length>playerCount*companySize||new Set(entry.participants).size!==entry.participants.length||entry.participants.some(id=>typeof id!=='string'||!units.some(unit=>unit.id===id)))throw new Error('Invalid clash participants.');
       if(entry.radius!==(entry.participants.length>=3?2:1)||entry.unitId!==undefined||entry.owner!==undefined||entry.spellId!==undefined||entry.from!==undefined||entry.to!==undefined||entry.status!==undefined||entry.amount!==undefined||entry.q===undefined||entry.r===undefined)throw new Error('Inconsistent clash event.');
     }
   }

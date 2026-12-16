@@ -1,5 +1,5 @@
 import {redirect} from 'next/navigation';
-import HexHome from './components/HexHomeV41';
+import Moontrail from './components/Moontrail';
 
 /** Existing invitation and seeded-map links keep their original rules. */
 export default async function Home({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
@@ -9,5 +9,5 @@ export default async function Home({searchParams}:{searchParams:Promise<Record<s
   for(const key of ['room','seed']){const value=query[key];if(typeof value==='string')legacy.set(key,value);}
   redirect(`/v16?${legacy.toString()}`);
  }
- return <HexHome/>;
+ return <Moontrail challenge={typeof query.trail === 'string' ? query.trail.toUpperCase() : undefined}/>;
 }

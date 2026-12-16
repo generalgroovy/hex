@@ -26,9 +26,10 @@ export function validateCharacterBuild(input:unknown):CharacterBuild{
  const loadout=validateLoadout(hero.id,value.loadout,affinities,[]);
  return {championId:hero.id,name:value.name.trim(),affinities,loadout};
 }
-export function validateCompany(input:unknown):CharacterBuild[]{
- if(!Array.isArray(input)||input.length!==COMPANY_SIZE)throw new Error('Choose exactly three characters.');
+export function validateCompany(input:unknown,size:2|3=COMPANY_SIZE):CharacterBuild[]{
+ const label=size===2?'two':'three';
+ if(!Array.isArray(input)||input.length!==size)throw new Error(`Choose exactly ${label} characters.`);
  const company=input.map(validateCharacterBuild);
- if(new Set(company.map(c=>c.championId)).size!==COMPANY_SIZE)throw new Error('Use three different character appearances in your company.');
+ if(new Set(company.map(c=>c.championId)).size!==size)throw new Error(`Use ${label} different character appearances in your company.`);
  return company;
 }

@@ -1,6 +1,21 @@
 # H.E.X.
 
-Simultaneous elemental tactics: create a hero and a creature company for the story, or play with friends in a private online match for two to six players. Opposing orders stay private; co-op allies can coordinate drafts. Movement resolves first, and spells travel and interact together. Victory means eliminating the opposing company; springs provide Flux, never victory points.
+## Moontrail
+
+Choose any two of the 30 original champions and win five battles on the way to Moonkeep. Select **Start run** for a random journey or enter a code under **Run seed**. The same seed and pair reproduce the same choices. The browser saves each resolved round and fork under `hex-moontrail-v1`. A defeat or simultaneous wipe ends the run.
+
+1. Red stripes show the rivals’ intended attacks. The numbers mark their planned landings. Select a rival to isolate one attack.
+2. Pick a green landing and aim a spell for each champion. An unassigned champion guards. Health arrows preview the result of locking the current orders.
+3. Everyone moves, then spells fly together. Try firing across an incoming shot. Water and Fire can collide in midair to create Steam. A blocked landing can change your firing line.
+4. After a win each champion recovers 3 HP, including fallen partners. Pick one of two charms and fight its guardians. All four choices carry into the final fight, where the keepers alternate a shield until one falls.
+
+The camp links to **Co-op Tower** for shared runs with friends. **More modes** includes Quick Duel, Story, Tower, Arena and the original save transfer tools.
+
+### Run locally
+
+Use Node 24 from the `tactics` directory. Run `npm run install:ci`, `npm run db:local` and `npm run dev`. Open the address printed by the server. Append `?trail=RIVER` for a repeatable opening.
+
+The run rules and announced orders live in [moontrail.ts](lib/moontrail.ts). [Moontrail.tsx](app/components/Moontrail.tsx) handles camp, party selection, saves, forks and results. The [valley](app/components/MoonValley.tsx) is painted on a 420 × 240 pixel grid. The [battle interface](app/components/DuelFight.tsx) uses the same simultaneous resolver as Quick Duel. Only solo runs expose rival plans.
 
 [Play the tower](https://hex.onetruepath.chatgpt.site/tower) · [Play the campaign](https://hex.onetruepath.chatgpt.site/story) · [Play online](https://hex.onetruepath.chatgpt.site/skirmish)
 
@@ -9,6 +24,12 @@ Simultaneous elemental tactics: create a hero and a creature company for the sto
 This directory is the web tactics game. In [generalgroovy/hex](https://github.com/generalgroovy/hex) it lives under `tactics/`, alongside the separate original Godot game at repository root. The release-45 gameplay baseline is `947019572508ad0e20bb1dbbfe19c0ebeeee7148`. The handoff includes accepted raw art inputs, packers, catalogues, tests and release evidence; no player saves or hosting credentials are included.
 
 New encounters use the explicit `focused-v44` spell profile; saved profiles keep their original spell behavior. New Tower runs use versioned terrain motifs and scout-stable support variants. Compatibility routes and historical tests are retained deliberately.
+
+## Quick duel
+
+Open **More modes → Quick duel** or visit `/fight`. Start solo or choose **Play a friend** to create a private `/fight?room=…` invite. When the guest joins, both sides can plan without a timer. The browser keeps your seat so you can reopen the same link after a refresh.
+
+Choose where each champion moves and aims, then lock your orders. Both sides move before their spells travel together. Projectiles can meet in flight and leave a combined field. Ridges block sight between lower hexes and extend cast range downhill by one hex. Walls also stop movement. The battle ends when a team is eliminated.
 
 ## Tower
 

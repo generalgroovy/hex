@@ -5,7 +5,7 @@ import type {CharacterBuild} from './character-creation-v17.ts';
 export const SEAT_COLORS=['#176f76','#a94230','#7754a4','#936110','#416b37','#9a426c'] as const;
 export type ArenaSession={code:string;token:string;seat:Seat};
 export type ArenaPlayer={seat:Seat;name:string;characters:CharacterBuild[];team:number};
-export type ArenaRoom={protocolVersion:18;code:string;version:number;status:'waiting'|'active'|'finished';playerCount:number;mode:'free-for-all'|'teams';seed:string;players:(ArenaPlayer|null)[];ready:boolean[];locked:boolean[];rematch:boolean[];state:ArenaState|null;yourSeat:Seat;matchId:string;roundDeadline:number|null;yourPlan?:TeamPlan;affinityTotals:number[]};
+export type ArenaRoom={protocolVersion:18;code:string;version:number;status:'waiting'|'active'|'finished';playerCount:number;mode:'free-for-all'|'teams';seed:string;preset?:'duel';players:(ArenaPlayer|null)[];ready:boolean[];locked:boolean[];rematch:boolean[];state:ArenaState|null;yourSeat:Seat;matchId:string;roundDeadline:number|null;yourPlan?:TeamPlan;affinityTotals:number[]};
 export function normalizeArenaCode(value:string){let text=value.trim();if(/^https?:\/\//i.test(text)){try{text=new URL(text).searchParams.get('room')??''}catch{return ''}}return text.toUpperCase().replace(/[-\s]/g,'');}
 export function validArenaSession(value:unknown,code?:string):value is ArenaSession{const s=value as ArenaSession|null;return !!s&&typeof s.code==='string'&&(!code||s.code===code)&&typeof s.token==='string'&&/^[a-f0-9]{64}$/.test(s.token)&&Number.isInteger(s.seat)&&s.seat>=0&&s.seat<6;}
 /** Explicit view adapter: seat identity is retained separately in unitPresentation.

@@ -1,6 +1,6 @@
 /** One visible spatial endgame, derived entirely from the canonical arena and round. */
 import {distance,type Point} from './game.ts';
-import type {PlayerCount} from './arena-v17.ts';
+import {DUEL_RADIUS,type PlayerCount} from './arena-v17.ts';
 export type EndgameState={round:number;playerCount:PlayerCount;boardRadius:number};
 export type EndgameForecast={
   phase:'calm'|'warning'|'closing'|'last-stand';round:number;centre:Point;
@@ -12,9 +12,9 @@ export type EndgameForecast={
 };
 export const COLLAPSE_FINAL_DAMAGE=8;
 export function endgameForecast(state:EndgameState):EndgameForecast {
-  const radius=state.playerCount+7;
-  if(state.boardRadius!==radius||!Number.isInteger(state.round)||state.round<1||![2,3,4,5,6].includes(state.playerCount))throw new Error('Invalid collapse geometry or round.');
-  const firstClosureRound=state.playerCount+8,finalWave=Math.ceil(radius/2),finalRound=firstClosureRound+(finalWave-1)*2;
+  const radius=state.boardRadius,duel=state.playerCount===2&&radius===DUEL_RADIUS;
+  if((!duel&&radius!==state.playerCount+7)||!Number.isInteger(state.round)||state.round<1||![2,3,4,5,6].includes(state.playerCount))throw new Error('Invalid collapse geometry or round.');
+  const firstClosureRound=duel?7:state.playerCount+8,finalWave=Math.ceil(radius/2),finalRound=firstClosureRound+(finalWave-1)*2;
   const wave=state.round<firstClosureRound?0:Math.min(finalWave,Math.floor((state.round-firstClosureRound)/2)+1);
   const safeRadius=Math.max(0,radius-2*wave),damage=wave===0?0:safeRadius===0?COLLAPSE_FINAL_DAMAGE:wave;
   const nextWave=Math.min(finalWave,wave+1),nextSafeRadius=Math.max(0,radius-2*nextWave),nextDamage=nextSafeRadius===0?COLLAPSE_FINAL_DAMAGE:nextWave;

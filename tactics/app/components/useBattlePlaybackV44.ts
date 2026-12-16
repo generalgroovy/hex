@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,type RefObject} from 'react';
+import {useCallback,useEffect,useRef,type RefObject} from 'react';
 import {createPlaybackClockV44,type PlaybackChange,type PlaybackClockV44} from '../../lib/playback-clock-v44';
 import type {GameAudio} from '../../lib/game-audio-v16';
 import type {ResolutionPhase} from '../../lib/feedback-v16';
@@ -29,5 +29,6 @@ export default function useBattlePlaybackV44(options:{audio:RefObject<GameAudio|
   current.audio.current?.cancel();
   if(current.sound&&!snapshot.paused)current.audio.current?.playResolution(events.current,{elapsedMs:snapshot.elapsed,speed:snapshot.speed});
  },[clock,options.sound]);
- return {clock,startReplay:(next:SimEvent[])=>{events.current=next;clock.start()}};
+ const startReplay=useCallback((next:SimEvent[])=>{events.current=next;clock.start()},[clock]);
+ return {clock,startReplay};
 }
