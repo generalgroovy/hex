@@ -108,6 +108,11 @@
   box-shadow:0 4px #a56442,0 6px #10192b;
 }
 .mt-screen .mt-start:hover:not(:disabled),.mt-battle .qd-button.qd-primary:hover:not(:disabled) {background:#ffe5a0;color:#33243a}
+.mt-battle .qd-command-end .qd-primary[data-fatal="true"],
+.mt-battle .qd-command-end .qd-primary[data-fatal="true"]:hover:not(:disabled) {
+  background:#893748;color:#fff4d7;border-color:#ffae91;box-shadow:inset 0 -3px #552739;
+}
+.mt-battle .qd-command-end .qd-primary[data-fatal="true"] small {color:#ffe0bd}
 .mt-screen .mt-start span {animation:mt-skip .9s steps(3) infinite}
 @keyframes mt-skip {50%{translate:4px}}
 .mt-links {display:flex;justify-content:space-between;gap:10px;align-items:center}

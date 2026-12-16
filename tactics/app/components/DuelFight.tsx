@@ -88,9 +88,11 @@ export default function DuelFight({state, matchId, seat, online, locked, busy, r
   const order = orders.find(entry => entry.unitId === selected?.id);
   const playing = !phase && state.winner === null && !locked && !busy;
   const projection = useMemo(() => {
-    if (!playing || !expedition || draft.key !== roundKey || !draft.orders.length) return;
-    return trailTurn(expedition.trail, {orders:draft.orders}, expedition.intent).battle;
+    if (!playing || !expedition) return;
+    const queued = draft.key === roundKey ? draft.orders : [];
+    return trailTurn(expedition.trail, {orders:queued}, expedition.intent).battle;
   }, [playing,expedition,draft,roundKey]);
+  const fatal = projection?.winner === 'draw' ? 'Double KO' : projection?.winner === 1 ? 'Defeat' : null;
   const projectedHP = (unit:SimUnit) => projection?.units.find(hero => hero.id === unit.id)?.hp;
   const spellId = playing && typeof action === 'object' ? action.spellId : null;
   const origin = selected && (order?.move ?? selected);
@@ -237,7 +239,10 @@ export default function DuelFight({state, matchId, seat, online, locked, busy, r
             </button>;
           })}</div>
           <div className="qd-command-end">
-            <button type="button" className="qd-button qd-primary" disabled={!playing} onClick={() => onCommit({orders})}>{locked ? 'Orders locked' : 'Lock orders'}{playing && ready < survivors.length && <small>{survivors.length - ready} will Guard</small>}</button>
+            <button type="button" className="qd-button qd-primary" disabled={!playing} data-fatal={!!fatal} onClick={() => onCommit({orders})}>
+              {locked ? 'Orders locked' : 'Lock orders'}
+              {fatal ? <small role="status">{fatal} · Run ends</small> : playing && ready < survivors.length && <small>{survivors.length - ready} will Guard</small>}
+            </button>
             {order && playing && <button type="button" className="qd-button qd-small" onClick={() => {update(null);setAction('move')}}>Clear</button>}
           </div>
         </div>}
