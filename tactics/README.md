@@ -25,6 +25,22 @@ This directory is the web tactics game. In [generalgroovy/hex](https://github.co
 
 New encounters use the explicit `focused-v44` spell profile; saved profiles keep their original spell behavior. New Tower runs use versioned terrain motifs and scout-stable support variants. Compatibility routes and historical tests are retained deliberately.
 
+## Architecture and design
+
+Moontrail separates a **run** from a **round**. The run determines the route, opponents and rewards. The round determines what happens when two teams commit orders.
+
+| Layer | Responsibility |
+| --- | --- |
+| [Moontrail screen](app/components/Moontrail.tsx) | Switches between the route and [fight view](app/components/DuelFight.tsx), collects a `TeamPlan` and saves the returned trail locally. |
+| [Run rules](lib/moontrail.ts) | `trailChoices()` excludes the player’s pair from the opponent pool and uses separate seeded shuffles for rivals and charms. `trailTurn()` passes the submitted orders and enemy intent to the combat resolver, then applies expedition effects. |
+| [Battle rules](lib/tactics-v18.ts) | `resolveRound()` validates each plan, copies the previous state, resolves movement and checks casts against the same post-movement state before applying effects. |
+
+**Why use one snapshot?** If two champions release legal spells in the same round, processing one spell first must not silently cancel the other. Evaluating legality against the same snapshot keeps the result independent of which order arrived first.
+
+[Online skirmishes](lib/skirmish-rooms-v18.ts) collect player plans before calling the same resolver. The [campaign](lib/tactics-v20.ts) has its own combat rules. This boundary lets each mode evolve its progression and persistence separately.
+
+[Expedition tests](tests/moontrail.test.ts) · [Online room tests](tests/skirmish-rooms-v18.test.ts)
+
 ## Quick duel
 
 Open **More modes → Quick duel** or visit `/fight`. Start solo or choose **Play a friend** to create a private `/fight?room=…` invite. When the guest joins, both sides can plan without a timer. The browser keeps your seat so you can reopen the same link after a refresh.
