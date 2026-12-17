@@ -57,6 +57,19 @@ use the compatible `Godot/app_userdata/FLUX 2` location. Older elemental weaves
 receive a slot-by-slot migration preview; Apply preserves the original-file
 backup, while inspection or cancellation does not replace saved data.
 
+## Architecture and design
+
+The Godot arena runs combat on a fixed simulation tick. A single rendered frame can contain several ticks. The [web tactics game](tactics/README.md#architecture-and-design) has a separate round resolver and save format.
+
+**Trace a cast through the arena**
+
+1. [The bootstrap scene](scenes/bootstrap/bootstrap.tscn) starts [the application loop](src/app/bootstrap.gd). It accumulates frame time and limits catch-up work, so one slow frame cannot create an unlimited backlog of simulation steps.
+2. [The input router](src/app/input_router.gd) samples movement, aim and actions into a [SimCommand](src/sim/core/sim_command.gd) tagged with a tick and entity. This gives the simulation a concrete record of intent independent of the physical key bindings.
+3. [SimWorld](src/sim/core/sim_world.gd) orders commands by entity ID and calls [CombatSystem](src/sim/combat/combat_system.gd) to process player casts, instant effects, persistent fields and projectile travel.
+4. [Continuous contact](src/sim/combat/continuous_contact.gd) checks the segment a projectile crosses during a tick. A fast projectile can pass completely through a target between two sampled positions. Finding the time of impact lets combat identify the earlier contact along that path.
+
+The separation also makes failures easier to reproduce. [Input tests](tests/unit/test_input_router.gd) can check the command produced by a control, while [combat](tests/unit/test_combat.gd) and [contact-order tests](tests/unit/test_projectile_contact_order.gd) can exercise hits without reproducing a player’s exact mouse movement.
+
 ## Start with five minutes
 
 1. Choose **Introduction / F5**. Move, release a prepared jump, pay for a cast,
